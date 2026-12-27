@@ -144,7 +144,11 @@ format:
 	echo "$$FORMAT_INFO"
 else
 format:
-	for hook in $(FORMAT_HOOKS); do $(pre_commit) run --all-files "$$hook" || true; done
+	failed=0; \
+	for hook in $(FORMAT_HOOKS); do \
+		$(pre_commit) run --all-files "$$hook" || $(pre_commit) run --all-files "$$hook" || failed=1; \
+	done; \
+	exit "$$failed"
 endif
 
 # ---------------------------
@@ -167,4 +171,4 @@ tools-check:
 .PHONY: clean
 clean:
 	$(call log_notice, "Removing the build and distribution directories..")
-	rm -rf $(OUT_DIR) $(BUILD_DIR)
+	rm -rf "$(OUT_DIR)" "$(BUILD_DIR)"

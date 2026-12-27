@@ -42,6 +42,8 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          # The branch as it is now, even if this run waited in the queue.
+          ref: ${{ github.ref }}
           persist-credentials: false
           # semantic-release needs the history and tags to decide the version.
           fetch-depth: 0
@@ -94,7 +96,7 @@ jobs:
           GH_TOKEN: ${{ secrets.ANC_GITHUB_TOKEN || github.token }}
         run: |
           gh release create v0.1.0 \
-            --target "${GITHUB_SHA}" \
+            --target "$(git rev-parse HEAD)" \
             --title v0.1.0 \
             --generate-notes
 

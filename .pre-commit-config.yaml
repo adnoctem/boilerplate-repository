@@ -46,6 +46,7 @@ repos:
     hooks:
       - id: gitleaks
         name: "Scan for potentially leaked secret values using 'gitleaks'"
+        args: ["--config=.github/linters/.gitleaks.toml"]
 
   # Shell sources
   - repo: https://github.com/shellcheck-py/shellcheck-py
