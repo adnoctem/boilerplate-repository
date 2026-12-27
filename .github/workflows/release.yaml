@@ -1,0 +1,131 @@
+name: Release
+
+# Testing dispatches this workflow after a green push and hands it the commit
+# it tested. A branch that has moved on since is refused. The first version is
+# published by hand with `bootstrap`; after that, releases are automatic.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Optional tested commit; must still be the selected branch head
+        required: false
+        type: string
+      bootstrap:
+        description: Publish the first 0.1.0 release from main (requires no existing version tags)
+        required: false
+        default: false
+        type: boolean
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: "{{repository}}-release"
+  # Never cancelled. A half-cancelled release is a tag with no assets.
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Prepare and publish the release
+    if: ${{ github.ref == 'refs/heads/main' || github.ref == 'refs/heads/next' }}
+    runs-on: ubuntu-latest
+    # Generous on purpose: reaching it stops a release halfway.
+    timeout-minutes: 30
+    permissions:
+      contents: write # create the tag, the release and the changelog commit
+      issues: write # semantic-release comments on a failed release
+      pull-requests: write # semantic-release comments on released pull requests
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          # semantic-release needs the history and tags to decide the version.
+          fetch-depth: 0
+
+      # Without a version to compare against, semantic-release publishes 1.0.0.
+      # It counts only plain versions the branch contains, so this does too.
+      - name: Decide what to release
+        id: plan
+        env:
+          TESTED_SHA: ${{ inputs.sha }}
+          BOOTSTRAP_RELEASE: ${{ inputs.bootstrap }}
+        run: |
+          if [[ -n "${TESTED_SHA}" && "${TESTED_SHA}" != "$(git rev-parse HEAD)" ]]; then
+            echo "::error::The branch has advanced since testing. Run Testing again before releasing." >&2
+            exit 1
+          fi
+
+          version='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          all="$(git tag --list | grep -E "${version}" || true)"
+          contained="$(git tag --merged HEAD | grep -E "${version}" || true)"
+
+          if [[ "${BOOTSTRAP_RELEASE}" == "true" ]]; then
+            if [[ "${GITHUB_REF}" != "refs/heads/main" ]]; then
+              echo "::error::The first 0.1.0 release must come from main." >&2
+              exit 1
+            fi
+            if [[ -n "${all}" ]]; then
+              echo "::error::A version already exists. Use semantic-release, or recover a partial release by hand." >&2
+              exit 1
+            fi
+            mode=first
+          elif [[ -z "${all}" ]]; then
+            echo "::notice::No version exists yet, so nothing is released. Run Release by hand with 'bootstrap' to publish 0.1.0."
+            mode=none
+          elif [[ -z "${contained}" ]]; then
+            echo "::error::This branch does not contain the last version. Merge main into it first." >&2
+            exit 1
+          else
+            mode=next
+          fi
+
+          echo "mode=${mode}" >>"${GITHUB_OUTPUT}"
+
+      # The first release cannot come from semantic-release: with no version
+      # tag to compare against it proposes 1.0.0. This path publishes exactly
+      # 0.1.0 and creates the tag every later release is measured from.
+      - name: Publish the initial 0.1.0 release
+        if: ${{ steps.plan.outputs.mode == 'first' }}
+        env:
+          GH_TOKEN: ${{ secrets.ANC_GITHUB_TOKEN || github.token }}
+        run: |
+          gh release create v0.1.0 \
+            --target "${GITHUB_SHA}" \
+            --title v0.1.0 \
+            --generate-notes
+
+      - name: Prepare and publish the release
+        if: ${{ steps.plan.outputs.mode == 'next' }}
+        uses: cycjimmy/semantic-release-action@03595b5eaf44910cf239ff20904cc52d410f97d4 # v8.1.2
+        env:
+          GITHUB_TOKEN: ${{ secrets.ANC_GITHUB_TOKEN || github.token }}
+        with:
+          semantic_version: 25
+          branches: |
+            [
+              'main',
+              'next'
+            ]
+          extra_plugins: |
+            @semantic-release/changelog@7.0.0
+            @semantic-release/exec@7.1.0
+            @semantic-release/git@11.0.1
+            conventional-changelog-conventionalcommits@9.3.1
+
+      # Publishing is not transactional. Keeping what was built - including
+      # when the run failed - makes a partial release recoverable without
+      # rebuilding, which would produce different bytes under a version
+      # somebody may already have downloaded.
+      - name: Retain the prepared release for inspection or retry
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: prepared-release-${{ github.run_id }}
+          path: |
+            dist/**
+          if-no-files-found: ignore
+          retention-days: 14

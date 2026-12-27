@@ -1,0 +1,56 @@
+name: "Run Super-Linter"
+
+on:
+  push:
+    branches: [main, next]
+  pull_request:
+    branches: [main, next]
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: "${{ github.workflow }}@${{ github.event.pull_request.head.label || github.head_ref || github.ref }}"
+  # Safe to cancel: nothing here signs or publishes anything.
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Super-Lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+      issues: write
+      pull-requests: write
+      statuses: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Superlinter
+        uses: super-linter/super-linter@2da136927bd4a73596db63044b504547c62cb854 # v9.0.0
+        env:
+          DEFAULT_BRANCH: main
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          # CHANGELOG.md is semantic-release-generated; its per-version headings
+          # legitimately repeat.
+          FILTER_REGEX_EXCLUDE: (.*CHANGELOG.md$)
+          BASH_EXEC_IGNORE_LIBRARIES: true
+          # mostly false positives
+          VALIDATE_SPELL_CODESPELL: false
+          VALIDATE_NATURAL_LANGUAGE: false
+          VALIDATE_JSCPD: false
+          # Prettier is authoritative
+          VALIDATE_BIOME_FORMAT: false
+          VALIDATE_BIOME_LINT: false
+          # The pre-commit hooks own formatting, with their own versions and
+          # options. This image bundles other versions and does not know them.
+          VALIDATE_JSON_PRETTIER: false
+          VALIDATE_MARKDOWN_PRETTIER: false
+          VALIDATE_YAML_PRETTIER: false
+          VALIDATE_SHELL_SHFMT: false

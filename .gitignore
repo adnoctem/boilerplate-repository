@@ -1,0 +1,53 @@
+# .gitignore - {{repository}}
+
+###> general/ai ###
+
+# personal harness settings
+.claude/
+.codex/
+.agents/
+.openaxis/
+.omc/
+.omx/
+
+# assistants and IDEs
+.cursor/
+.windsurf/
+.cline/
+.roo/
+.aide/
+.cody/
+.continue/
+
+# local integrations
+.ollama/
+.openwebui/
+.crewai/
+.autogen/
+###>
+
+###> general/editors ###
+
+# IntelliJ IDEA
+.idea/
+
+# VS Code
+.vscode/
+###>
+
+###> general/secret ###
+
+# Real data, private drafts and scratch scripts. Gitignored does not mean
+# safe to disclose: nothing from here is quoted in commits or issues.
+/secrets/
+.env
+.env.*
+!.env.template
+###>
+
+###> source/temp ###
+
+# distribution
+/dist/
+/build/
+###>

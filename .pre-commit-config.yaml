@@ -1,0 +1,81 @@
+exclude: (.*CHANGELOG.md$)
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-yaml
+        args: ["--allow-multiple-documents"]
+      - id: check-executables-have-shebangs
+      - id: end-of-file-fixer
+      - id: trailing-whitespace
+      - id: mixed-line-ending
+        args: ["--fix=lf"]
+
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: v0.49.1
+    hooks:
+      - id: markdownlint
+        args:
+          - "-c"
+          - ".github/linters/.markdown-lint.yml"
+
+  - repo: https://github.com/rhysd/actionlint
+    rev: v1.7.12
+    hooks:
+      - id: actionlint
+
+  - repo: https://github.com/zizmorcore/zizmor-pre-commit
+    rev: v1.31.1
+    hooks:
+      - id: zizmor
+        args:
+          - "-c"
+          - ".github/linters/zizmor.yaml"
+
+  - repo: https://github.com/crate-ci/typos
+    rev: v1.51.1
+    hooks:
+      - id: typos
+        exclude: (.*\.yaml)
+        args:
+          - "--config"
+          - ".github/linters/.typos.toml"
+
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.1
+    hooks:
+      - id: gitleaks
+        name: "Scan for potentially leaked secret values using 'gitleaks'"
+
+  # Shell sources
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.11.0.1-1
+    hooks:
+      - id: shellcheck
+        name: "Lint Shell files with 'shellcheck'"
+        args: ["-x"]
+
+  - repo: https://github.com/scop/pre-commit-shfmt
+    rev: v3.14.1-1
+    hooks:
+      - id: shfmt
+        name: "Format Shell files with 'shfmt'"
+        args: ["--write", "--indent=2", "--case-indent"]
+
+  # Local hooks
+  - repo: local
+    hooks:
+      - id: prettier-format
+        name: Prettier format
+        # The print width is set here rather than in a Prettier configuration
+        # file, so that no file exists only to carry one option.
+        # renovate: datasource=npm depName=prettier
+        entry: bun x prettier@3.10.3 --write --print-width 120
+        language: system
+        files: \.(md|json|ya?ml)$
+        # Without this, pre-commit can batch matched files across several
+        # parallel invocations; concurrent 'bun x' processes then race to
+        # resolve/install the same 'prettier' package into a cold cache,
+        # which fails with "could not determine executable to run for
+        # package prettier" on the losing side.
+        require_serial: true

@@ -1,0 +1,76 @@
+name: "Testing"
+
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main, next]
+  pull_request:
+    branches: [main, next]
+
+permissions: {}
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: "${{ github.workflow }}@${{ github.event.pull_request.head.label || github.head_ref || github.ref }}"
+  # Safe to cancel: unlike release.yaml, nothing here signs or publishes
+  # anything, so a superseded run can be dropped without leaving state behind.
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    name: Lint all code with 'pre-commit'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Set up Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+
+      - uses: pre-commit/action@2c7b3805fd2a0fd8c1884dcaebf91fc102a13ecd # v3.0.1
+        with:
+          extra_args: --all-files
+
+  # The repository's test jobs go here, each with `needs: [lint]`, and are
+  # added to the `needs` of `dispatch` below.
+
+  # Hands the tested commit to Release.
+  #
+  # Dispatching the workflow rather than sending a repository_dispatch event,
+  # because the workflow takes the tested commit as an input and refuses a
+  # branch that has moved on since.
+  #
+  # Dispatching is not always releasing: until the first version exists,
+  # Release reports that and publishes nothing.
+  dispatch:
+    name: Dispatch a release
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: [lint]
+    # A skipped job is not a failure, so every job in `needs` is required to
+    # have succeeded rather than merely not to have failed.
+    if: ${{ github.event_name == 'push' && needs.lint.result == 'success' }}
+    permissions:
+      actions: write # dispatch release.yaml
+    steps:
+      - name: Dispatch the tested branch and commit
+        uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
+        with:
+          github-token: "${{ secrets.GITHUB_TOKEN }}"
+          script: |
+            await github.rest.actions.createWorkflowDispatch({
+              ...context.repo,
+              workflow_id: 'release.yaml',
+              ref: context.ref.replace('refs/heads/', ''),
+              inputs: { sha: context.sha }
+            });
